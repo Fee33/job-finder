@@ -2,46 +2,48 @@ import os, requests
 from django.core.management.base import BaseCommand
 from django.utils.dateparse import parse_datetime
 from jobs.models import JobPosting
-
-SEARCHES = [
-    ("junior software engineer", "Richmond, VA"),
-    ("entry level data analyst", "Richmond, VA"),
-    ("junior software engineer", "Washington, DC"),
-    ("entry level data analyst", "Washington, DC"),
-]
+from jobs.search_config import ROLE_QUERIES, LOCATIONS, ADZUNA_DEFAULTS
+from jobs.classify import classify
 
 class Command(BaseCommand):
     help = "Fetch jobs from Adzuna"
 
     def handle(self, *args, **opts):
         created_total = 0
-        for what, where in SEARCHES:
-            resp = requests.get(
-                "https://api.adzuna.com/v1/api/jobs/us/search/1",
-                params={
-                    "app_id": os.getenv("ADZUNA_APP_ID"),
-                    "app_key": os.getenv("ADZUNA_APP_KEY"),
-                    "what": what, "where": where,
-                    "results_per_page": 50,
-                },
-                timeout=15,
-            )
-            resp.raise_for_status()
-            for r in resp.json().get("results", []):
-                _, created = JobPosting.objects.update_or_create(
-                    source="adzuna",
-                    external_id=str(r["id"]),
-                    defaults={
-                        "title": r.get("title", ""),
-                        "company": r.get("company", {}).get("display_name", ""),
-                        "location": r.get("location", {}).get("display_name", ""),
-                        "description": r.get("description", ""),
-                        "url": r.get("redirect_url", ""),
-                        "salary_min": r.get("salary_min"),
-                        "salary_max": r.get("salary_max"),
-                        "posted_at": parse_datetime(r["created"]) if r.get("created") else None,
-                    },
-                )
-                created_total += created
-            self.stdout.write(f"{what} / {where}: {len(resp.json().get('results', []))} results")
+        for role, queries in ROLE_QUERIES.items():
+            for what in queries:
+                for where in LOCATIONS:
+                    resp = requests.get(
+                        "https://api.adzuna.com/v1/api/jobs/us/search/1",
+                        params={
+                            "app_id": os.getenv("ADZUNA_APP_ID"),
+                            "app_key": os.getenv("ADZUNA_APP_KEY"),
+                            "what": what,
+                            "where": where,
+                            **ADZUNA_DEFAULTS,
+                        },
+                        timeout=15,
+                    )
+                    resp.raise_for_status()
+                    results = resp.json().get("results", [])
+                    for r in results:
+                        title = r.get("title", "")
+                        description = r.get("description", "")
+                        _, created = JobPosting.objects.update_or_create(
+                            source="adzuna",
+                            external_id=str(r["id"]),
+                            defaults={
+                                "title": title,
+                                "company": r.get("company", {}).get("display_name", ""),
+                                "location": r.get("location", {}).get("display_name", ""),
+                                "description": description,
+                                "url": r.get("redirect_url", ""),
+                                "salary_min": r.get("salary_min"),
+                                "salary_max": r.get("salary_max"),
+                                "posted_at": parse_datetime(r["created"]) if r.get("created") else None,
+                                **classify(title, description),
+                            },
+                        )
+                        created_total += created
+                    self.stdout.write(f"{what} / {where}: {len(results)}")
         self.stdout.write(self.style.SUCCESS(f"New postings saved: {created_total}"))

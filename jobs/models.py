@@ -12,6 +12,9 @@ class JobPosting(models.Model):
     salary_max = models.IntegerField(null=True, blank=True)
     posted_at = models.DateTimeField(null=True, blank=True)
     fetched_at = models.DateTimeField(auto_now=True)
+    role_type = models.CharField(max_length=30, blank=True, db_index=True)
+    is_senior = models.BooleanField(default=False)
+    requires_clearance = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
