@@ -15,6 +15,14 @@ class JobPosting(models.Model):
     role_type = models.CharField(max_length=30, blank=True, db_index=True)
     is_senior = models.BooleanField(default=False)
     requires_clearance = models.BooleanField(default=False)
+    clearance_obtainable = models.BooleanField(default=False)
+    is_entry_level = models.BooleanField(default=False)
+    is_remote_only = models.BooleanField(default=False)
+    min_years = models.IntegerField(null=True, blank=True)
+    skills_matched = models.JSONField(default=list, blank=True)
+    skills_missing = models.JSONField(default=list, blank=True)
+    exclude_reason = models.CharField(max_length=50, blank=True, db_index=True)
+    fit_score = models.IntegerField(default=0, db_index=True)
 
     class Meta:
         constraints = [

@@ -18,7 +18,9 @@ class Command(BaseCommand):
                         params={
                             "app_id": os.getenv("ADZUNA_APP_ID"),
                             "app_key": os.getenv("ADZUNA_APP_KEY"),
-                            "what": what,
+                            # Match the query against the title only. Plain "what"
+                            # matches any word anywhere in the posting.
+                            "title_only": what,
                             "where": where,
                             **ADZUNA_DEFAULTS,
                         },
@@ -29,19 +31,20 @@ class Command(BaseCommand):
                     for r in results:
                         title = r.get("title", "")
                         description = r.get("description", "")
+                        location = r.get("location", {}).get("display_name", "")
                         _, created = JobPosting.objects.update_or_create(
                             source="adzuna",
                             external_id=str(r["id"]),
                             defaults={
                                 "title": title,
                                 "company": r.get("company", {}).get("display_name", ""),
-                                "location": r.get("location", {}).get("display_name", ""),
+                                "location": location,
                                 "description": description,
                                 "url": r.get("redirect_url", ""),
                                 "salary_min": r.get("salary_min"),
                                 "salary_max": r.get("salary_max"),
                                 "posted_at": parse_datetime(r["created"]) if r.get("created") else None,
-                                **classify(title, description),
+                                **classify(title, description, location),
                             },
                         )
                         created_total += created
