@@ -19,10 +19,8 @@ LOCATIONS = ["Richmond, VA", "Washington, DC"]
 
 ADZUNA_DEFAULTS = {
     "results_per_page": 50,
-    "max_days_old": 30,
+    "max_days_old": 14,
     "sort_by": "date",
     # ~25 miles around each city, so far-off "Virginia" matches drop out
     "distance": 40,
-    # Drop senior postings before they count against the result total
-    "what_exclude": "senior sr lead principal staff manager director architect",
 }

@@ -38,7 +38,8 @@ GAP_SKILLS = {
 
 # Hard limits: a posting that breaks one is excluded, with the reason saved.
 MAX_YEARS_REQUIRED = 2          # "3+ years required" is out
-EXCLUDED_ROLE_TYPES = {"security", "infrastructure"}  # not interested in cyber or systems/DevOps
+# not interested in cyber, systems/DevOps, or analyst jobs outside tech (HR, finance, sales...)
+EXCLUDED_ROLE_TYPES = {"security", "infrastructure", "non_tech"}
 ALLOW_REMOTE_ONLY = False       # want hybrid or on-site
 
 # Places that count as Richmond or DC, matched against the posting's location.
@@ -51,3 +52,10 @@ PREFERRED_LOCATIONS = [
 
 # Score at or above this counts as "worth applying" in the admin and top_jobs.
 APPLY_THRESHOLD = 60
+
+# Only show postings this new. Older ones are usually flooded or already filled.
+MAX_POSTING_AGE_DAYS = 14
+
+# Companies to never show, e.g. staffing vendors whose posts list every keyword.
+# Matched against the company name, case ignored. Example: ["Yochana", "Inherent Technologies"]
+SKIP_COMPANIES = []

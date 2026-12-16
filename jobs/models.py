@@ -1,6 +1,13 @@
 from django.db import models
 
 class JobPosting(models.Model):
+    STATUS_CHOICES = [
+        ("new", "New"),
+        ("applied", "Applied"),
+        ("skipped", "Skipped"),
+        ("closed", "Closed"),
+    ]
+
     source = models.CharField(max_length=20)
     external_id = models.CharField(max_length=100)
     title = models.CharField(max_length=255)
@@ -23,6 +30,9 @@ class JobPosting(models.Model):
     skills_missing = models.JSONField(default=list, blank=True)
     exclude_reason = models.CharField(max_length=50, blank=True, db_index=True)
     fit_score = models.IntegerField(default=0, db_index=True)
+    # Set by me, never by the classifier: anything but "new" is hidden from top_jobs
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="new", db_index=True)
+    status_changed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [

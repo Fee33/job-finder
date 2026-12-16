@@ -95,3 +95,43 @@ class ClassifyTests(SimpleTestCase):
         on = classify("Business Analyst", "SQL and Tableau.", "Richmond, VA")["fit_score"]
         off = classify("Store Associate", "SQL and Tableau.", "Richmond, VA")["fit_score"]
         self.assertGreater(on, off)
+
+
+class FilterAndRankTests(SimpleTestCase):
+    def test_cleared_in_title_needs_active_clearance(self):
+        result = classify("Cleared Junior Pega Application Developer - Hybrid")
+        self.assertEqual(result["exclude_reason"], "active clearance")
+
+    def test_hr_analyst_is_excluded(self):
+        self.assertEqual(classify("HR Operations Analyst I")["exclude_reason"], "non_tech role")
+
+    def test_financial_analyst_is_excluded(self):
+        self.assertEqual(classify("Financial Reporting Analyst")["exclude_reason"], "non_tech role")
+
+    def test_salesforce_is_not_sales(self):
+        self.assertNotEqual(classify("Salesforce Developer")["role_type"], "non_tech")
+
+    def test_junior_role_outranks_keyword_heavy_post_with_no_level(self):
+        junior = classify("Junior Java Developer", "Java. Hybrid.", "Richmond, VA")["fit_score"]
+        vendor = classify("Java Developer", "Java, SQL, JavaScript, HTML, CSS, REST APIs. On-site.",
+                          "Richmond, VA")["fit_score"]
+        self.assertGreater(junior, vendor)
+
+
+class DuplicateKeyTests(SimpleTestCase):
+    def test_same_job_in_two_cities_matches(self):
+        from jobs.dedupe import duplicate_key
+        self.assertEqual(duplicate_key("Leidos", "Junior Python Developer"),
+                         duplicate_key("LEIDOS", "Junior Python Developer "))
+
+    def test_req_ids_and_city_notes_are_ignored(self):
+        from jobs.dedupe import duplicate_key
+        self.assertEqual(duplicate_key("Accenture", "Junior Data Analyst (Crystal City, VA)"),
+                         duplicate_key("Accenture", "Junior Data Analyst"))
+        self.assertEqual(duplicate_key("AgileEngine", "Junior Java Developer ID101083"),
+                         duplicate_key("AgileEngine", "Junior Java Developer"))
+
+    def test_different_jobs_stay_apart(self):
+        from jobs.dedupe import duplicate_key
+        self.assertNotEqual(duplicate_key("TSC", "Software Engineer I"),
+                            duplicate_key("TSC", "Junior Software Engineer (UAS)"))

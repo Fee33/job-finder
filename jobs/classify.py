@@ -47,6 +47,9 @@ IN_LIEU = re.compile(r"(in lieu|equivalent|instead of|substitut|or a bachelor|or
 # Order matters: first match wins. Security and infrastructure come first so
 # they get excluded even when the title also says "analyst" or "engineer".
 ROLE_PATTERNS = [
+    ("non_tech", r"\b(hr|human resources|payroll|financial|finance|accounting|accounts (payable|receivable)|"
+                 r"procurement|purchasing|marketing|sales|recruit\w*|talent acquisition|benefits|"
+                 r"supply chain|logistics|budget)\b"),
     ("security", r"\b(cyber\w*|security(?! clearance)|soc analyst|information assurance|penetration|infosec|grc)\b"),
     ("infrastructure", r"\b(devops|site reliability|sre|infrastructure|network (engineer|administrator|technician)|"
                        r"systems? (administrator|engineer)|sysadmin|cloud engineer|platform engineer)\b"),
@@ -122,6 +125,8 @@ def classify(title, description="", location=""):
     is_entry_level = bool(ENTRY_LEVEL.search(text) or LEVEL_ONE.search(title_clean))
     min_years = min_years_required(description)
     clearance = clearance_status(text)
+    if re.search(r"\bcleared\b", title, re.I):  # "Cleared Java Developer" = must already hold one
+        clearance = "active"
     is_remote_only = bool(
         (REMOTE_ONLY.search(text) or re.search(r"\bremote\b", f"{title} {location}", re.I))
         and not HYBRID_OR_ONSITE.search(text)
@@ -143,11 +148,15 @@ def classify(title, description="", location=""):
         reason = "remote only"
 
     # Soft score, 0-100. Only meaningful for jobs that weren't excluded.
+    # Entry-level signals count most: a posting that lists all my skills but no level
+    # is usually looking for experience, so it shouldn't outrank a real junior role.
     score = 50
-    score += min(6 * len(skills), 30)
+    score += min(4 * len(skills), 20)
     score -= min(3 * len(gaps), 15)
     if is_entry_level:
         score += 20
+    elif min_years is None:
+        score -= 10
     if min_years is not None and min_years <= 1:
         score += 10
     if level_two:
