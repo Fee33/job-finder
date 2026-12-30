@@ -2,4 +2,4 @@
 .env
 __pycache__/
 *.pyc
-.github/modernize*/
+.github/modernize*/.DS_Store
