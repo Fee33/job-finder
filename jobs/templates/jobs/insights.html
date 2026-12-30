@@ -1,0 +1,94 @@
+{% extends "jobs/base.html" %}
+{% load static jobs_extras %}
+{% block title %}Market insights · Job Finder{% endblock %}
+{% block content %}
+<section class="page-head">
+  <h1>Market insights</h1>
+  <p class="muted">What the {{ overview.total }} postings collected so far say about the entry-level market in Richmond and DC.</p>
+</section>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">Postings collected</span><span class="kpi-value">{{ overview.total }}</span></div>
+  <div class="kpi"><span class="kpi-label">Passed the filters</span><span class="kpi-value">{{ overview.passed_pct }}%</span><span class="kpi-sub">{{ overview.passed }} postings</span></div>
+  <div class="kpi"><span class="kpi-label">Strong matches ({{ overview.threshold }}+)</span><span class="kpi-value">{{ overview.strong }}</span></div>
+  <div class="kpi"><span class="kpi-label">Applied</span><span class="kpi-value">{{ overview.applied }}</span></div>
+</section>
+
+<section class="panel">
+  <h2>Skills employers ask for</h2>
+  <p class="muted">Share of non-senior tech postings that mention each skill
+    ({{ skills.n }} postings{% if skills.full_text %}, full JSearch descriptions{% else %}, includes short Adzuna snippets, so shares run low{% endif %}).</p>
+  <div class="legend" aria-hidden="true">
+    <span><i class="swatch s1"></i>On my resume ✓</span><span><i class="swatch s2"></i>Not yet</span>
+  </div>
+  <div class="chart" style="height: {{ heights.skills }}px"><canvas id="skillsChart" role="img" aria-label="Bar chart of skill demand"></canvas></div>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Skill</th><th>On my resume</th><th class="num">Postings</th><th class="num">Share</th></tr></thead><tbody>
+    {% for r in skills.rows %}<tr><td>{{ r.label }}</td><td>{{ r.have|yesno:"Yes,No" }}</td><td class="num">{{ r.count }}</td><td class="num">{{ r.pct }}%</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<section class="panel">
+  <h2>Why postings get filtered out</h2>
+  <p class="muted">Postings excluded by each hard filter. Each posting counts once, under the first filter it fails.</p>
+  <div class="chart" style="height: {{ heights.exclusions }}px"><canvas id="exclusionsChart" role="img" aria-label="Bar chart of exclusion reasons"></canvas></div>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Reason</th><th class="num">Postings</th></tr></thead><tbody>
+    {% for r in exclusions %}<tr><td>{{ r.label }}</td><td class="num">{{ r.count }}</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<section class="panel">
+  <h2>Existing clearance required</h2>
+  <p class="muted">Share of tech postings that require a clearance the applicant already holds.</p>
+  <div class="kpis compact">
+    {% for r in clearance %}
+    <div class="kpi"><span class="kpi-label">{{ r.area }}</span><span class="kpi-value">{{ r.pct }}%</span><span class="kpi-sub">{{ r.cleared }} of {{ r.total }} postings</span></div>
+    {% empty %}<p class="empty">No data yet.</p>{% endfor %}
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Postings by role and area</h2>
+  <div class="legend" aria-hidden="true"><span><i class="swatch s1"></i>Richmond area</span><span><i class="swatch s2"></i>DC area</span></div>
+  <div class="chart" style="height: {{ heights.roles }}px"><canvas id="rolesChart" role="img" aria-label="Grouped bar chart of postings by role and area"></canvas></div>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Role</th><th class="num">Richmond area</th><th class="num">DC area</th></tr></thead><tbody>
+    {% for r in roles %}<tr><td>{{ r.role|pretty }}</td><td class="num">{{ r|get_item:"Richmond area" }}</td><td class="num">{{ r|get_item:"DC area" }}</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<section class="panel">
+  <h2>New postings per day</h2>
+  <p class="muted">Postings by date posted, last 30 full days.</p>
+  <div class="chart" style="height: 260px"><canvas id="dailyChart" role="img" aria-label="Line chart of postings per day"></canvas></div>
+  <details><summary>Show data</summary>
+    <table><thead><tr><th>Date</th><th class="num">Postings</th></tr></thead><tbody>
+    {% for r in daily %}<tr><td>{{ r.day }}</td><td class="num">{{ r.count }}</td></tr>{% endfor %}
+    </tbody></table></details>
+</section>
+
+<div class="two-col">
+  <section class="panel">
+    <h2>Posted salary by role</h2>
+    <p class="muted">Non-senior postings that list a yearly salary (midpoint of the range). Roles with 5+ postings.</p>
+    {% if salaries %}
+    <table><thead><tr><th>Role</th><th class="num">Postings</th><th class="num">Median</th><th class="num">Middle 50%</th></tr></thead><tbody>
+    {% for r in salaries %}<tr><td>{{ r.role|pretty }}</td><td class="num">{{ r.n }}</td><td class="num">${{ r.median|floatformat:"0g" }}</td><td class="num">${{ r.p25|floatformat:"0g" }}–${{ r.p75|floatformat:"0g" }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% else %}<p class="empty">Not enough salary data yet.</p>{% endif %}
+  </section>
+  <section class="panel">
+    <h2>Source comparison</h2>
+    <p class="muted">How many postings each API brought in and how many passed the filters.</p>
+    <table><thead><tr><th>Source</th><th class="num">Postings</th><th class="num">Passed</th><th class="num">Pass rate</th><th class="num">Avg score</th></tr></thead><tbody>
+    {% for r in sources %}<tr><td>{{ r.source }}</td><td class="num">{{ r.total }}</td><td class="num">{{ r.passed }}</td><td class="num">{{ r.pct }}%</td><td class="num">{{ r.avg_score|default:"–" }}</td></tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+{{ chart_data|json_script:"chart-data" }}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script src="{% static 'jobs/insights.js' %}"></script>
+{% endblock %}

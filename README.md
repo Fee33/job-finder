@@ -33,11 +33,29 @@ flowchart LR
 3. **Filter.** A posting is excluded, with the reason saved, if it has a senior title, needs more than 2 years of experience, requires an existing clearance, is a cybersecurity, infrastructure or non-tech role, or is remote-only.
 4. **Score.** Remaining postings get a 0–100 fit score. Entry-level signals count most, then matching skills, preferred location (Richmond or DC area) and experience required. Skills I don't have yet lower the score slightly.
 5. **Merge duplicates.** The same job listed in several cities, or by both APIs, shows up once. If any copy's full description reveals a dealbreaker, every copy is hidden.
-6. **Review.** `top_jobs` lists the best new matches. After checking a job on the company's site, I mark it applied, skipped or closed so it never appears again.
+6. **Review.** The **Matches** page (or `top_jobs` in the terminal) lists the best new matches. After checking a job on the company's site, I mark it applied, skipped or closed so it never appears again.
 
 All of my preferences (skills, location, experience limit, excluded role types) live in one file, [`jobs/profile.py`](jobs/profile.py). After editing it, `reclassify` rescores every saved job.
 
-## Sample output
+## Web dashboard
+
+Run `python manage.py runserver` and open http://127.0.0.1:8000/.
+
+- **Matches:** new jobs as cards with fit score, skills I have and am missing, salary and posting age. Filter by role, minimum score and posting age; mark each job **Applied**, **Skip** or **Closed**; export the current list to CSV.
+- **Market insights:** analysis of every posting collected so far:
+  - **Skill demand:** the share of non-senior tech postings that mention each skill, split into skills on my resume and skills I don't have yet. This is what decides what I learn next.
+  - **Why postings get filtered out**, by hard filter
+  - **Existing-clearance rate** in the DC area vs. the Richmond area
+  - **Postings by role and area**, and **new postings per day**
+  - **Posted salary by role** (median and middle 50%) and a **source comparison** of the two APIs
+
+The insights come from Django ORM aggregations in [`jobs/analytics.py`](jobs/analytics.py). The same analysis is written as plain PostgreSQL in [`analysis/queries.sql`](analysis/queries.sql) (CTEs, `FILTER` clauses, `percentile_cont`, regex matching) and can be run directly with `psql job_finder -f analysis/queries.sql`.
+
+![Matches](docs/matches.png)
+
+![Market insights](docs/insights.png)
+
+## Sample terminal output
 
 ```
 $ python manage.py top_jobs
@@ -54,8 +72,9 @@ $ python manage.py top_jobs
 
 ## Tech stack
 
-- **Python, Django** (models, ORM, management commands, admin)
-- **PostgreSQL**
+- **Python, Django** (models, ORM aggregation, views, templates, forms, management commands)
+- **PostgreSQL** and raw SQL analysis queries
+- **Chart.js** for the insights charts
 - **REST APIs:** [Adzuna](https://developer.adzuna.com/) and [JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) (Google for Jobs)
 - **Testing:** Django's test runner, run automatically on every push with GitHub Actions
 
@@ -85,7 +104,7 @@ python manage.py top_jobs              # list the best new matches
 python manage.py top_jobs --role data_analyst --min-score 70 --days 7
 python manage.py mark applied 1929     # hide a job (and its copies) from future lists
 python manage.py reclassify            # rescore everything after editing jobs/profile.py
-python manage.py runserver             # browse all postings in the Django admin
+python manage.py runserver             # dashboard at http://127.0.0.1:8000/, admin at /admin/
 ```
 
 JSearch's free plan allows 200 requests a month. `fetch_jsearch --dry-run` shows the searches it would run, and `--max-requests` caps a run.
@@ -96,9 +115,8 @@ JSearch's free plan allows 200 requests a month. `fetch_jsearch --dry-run` shows
 python manage.py test jobs
 ```
 
-The tests cover experience-year parsing, clearance detection, role classification, scoring, duplicate detection and JSearch response parsing.
+The tests cover experience-year parsing, clearance detection, role classification, scoring, duplicate detection, JSearch response parsing, the dashboard pages and buttons, CSV export and every insights aggregation.
 
 ## Planned
 
-- A dashboard page for reviewing and marking jobs, replacing the Django admin
 - Docker setup for one-command startup

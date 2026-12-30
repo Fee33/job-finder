@@ -1,0 +1,21 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Job Finder{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'jobs/style.css' %}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{% url 'job_list' %}">Job Finder</a>
+    <nav>
+      <a href="{% url 'job_list' %}" {% if request.resolver_match.url_name == 'job_list' %}aria-current="page"{% endif %}>Matches</a>
+      <a href="{% url 'insights' %}" {% if request.resolver_match.url_name == 'insights' %}aria-current="page"{% endif %}>Market insights</a>
+      <a href="/admin/">Admin</a>
+    </nav>
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

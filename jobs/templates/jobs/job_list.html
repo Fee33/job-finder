@@ -1,0 +1,59 @@
+{% extends "jobs/base.html" %}
+{% load jobs_extras %}
+{% block title %}Matches · Job Finder{% endblock %}
+{% block content %}
+<section class="page-head">
+  <h1>New matches</h1>
+  <p class="muted">{{ summary.matches }} new job{{ summary.matches|pluralize }} scored {{ filters.min_score }}+ in the last {{ filters.days }} days ·
+    {{ summary.saved }} saved, {{ summary.excluded }} filtered out, {{ summary.handled }} already handled</p>
+</section>
+
+<form class="filters" method="get">
+  <label>Role
+    <select name="role">
+      <option value="">All roles</option>
+      {% for r in roles %}<option value="{{ r }}" {% if filters.role == r %}selected{% endif %}>{{ r|pretty }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Min score <input type="number" name="min_score" min="0" max="100" value="{{ filters.min_score }}"></label>
+  <label>Posted within (days) <input type="number" name="days" min="1" max="90" value="{{ filters.days }}"></label>
+  <button type="submit">Apply</button>
+  <a class="button-link" href="{% url 'export_csv' %}?{{ query }}">Export CSV</a>
+</form>
+
+{% if groups %}
+<ol class="cards">
+  {% for g in groups %}{% with job=g.job %}
+  <li class="card">
+    <div class="score" aria-label="Fit score {{ job.fit_score }}">{{ job.fit_score }}</div>
+    <div class="card-body">
+      <h2><a href="{{ job.url }}" target="_blank" rel="noopener">{{ job.title }}</a></h2>
+      <p class="company">{{ job.company }} · {{ job.location }}{% if g.others %} <span class="muted">(also {{ g.others|join:"; " }})</span>{% endif %}</p>
+      <p class="tags">
+        <span class="tag">{{ job.role_type|pretty }}</span>
+        <span class="tag">posted {{ g.age_days }}d ago</span>
+        <span class="tag">{{ job.publisher|default:job.source }}</span>
+        {% if job.is_entry_level %}<span class="tag">entry-level</span>{% endif %}
+        {% if job.clearance_obtainable %}<span class="tag">clearance sponsored</span>{% endif %}
+        {% if job.min_years is not None %}<span class="tag">{{ job.min_years }} yrs</span>{% endif %}
+        {% if job.salary_min %}<span class="tag">${{ job.salary_min|floatformat:"0g" }}{% if job.salary_max %}–${{ job.salary_max|floatformat:"0g" }}{% endif %}</span>{% endif %}
+      </p>
+      <p class="skills"><strong>Have:</strong> {{ job.skills_matched|join:", "|default:"–" }}
+        &nbsp;·&nbsp; <strong>Missing:</strong> {{ job.skills_missing|join:", "|default:"–" }}</p>
+    </div>
+    <div class="actions">
+      {% for value, label in actions %}
+      <form method="post" action="{% url 'mark_job' job.pk %}">{% csrf_token %}
+        <input type="hidden" name="status" value="{{ value }}">
+        <input type="hidden" name="query" value="{{ query }}">
+        <button type="submit" class="act act-{{ value }}">{{ label }}</button>
+      </form>
+      {% endfor %}
+    </div>
+  </li>
+  {% endwith %}{% endfor %}
+</ol>
+{% else %}
+<p class="empty">No new matches. Fetch new jobs or loosen the filters.</p>
+{% endif %}
+{% endblock %}

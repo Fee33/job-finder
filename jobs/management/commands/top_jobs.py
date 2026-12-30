@@ -1,12 +1,8 @@
-from collections import Counter
-from datetime import timedelta
-
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from jobs import profile
-from jobs.dedupe import duplicate_key
-from jobs.models import JobPosting
+from jobs.selectors import best_new_jobs
 
 
 class Command(BaseCommand):
@@ -21,44 +17,16 @@ class Command(BaseCommand):
 
     def handle(self, *args, limit, min_score, role, days, **opts):
         now = timezone.now()
-        everything = JobPosting.objects.all()
-        excluded = Counter(everything.exclude(exclude_reason="").values_list("exclude_reason", flat=True))
+        groups, summary = best_new_jobs(min_score=min_score, role=role, days=days)
 
-        # Jobs I've already applied to, skipped or found closed, in any city
-        handled = {duplicate_key(c, t) for c, t in
-                   everything.exclude(status="new").values_list("company", "title")}
-        # If any copy of a job was excluded (e.g. JSearch's full text says "5+ years"),
-        # trust that over a shorter copy that missed it
-        excluded_keys = {duplicate_key(c, t) for c, t in
-                         everything.exclude(exclude_reason="").values_list("company", "title")}
-        skip_companies = [name.lower() for name in profile.SKIP_COMPANIES]
-
-        jobs = everything.filter(status="new", exclude_reason="", fit_score__gte=min_score,
-                                 posted_at__gte=now - timedelta(days=days))
-        if role:
-            jobs = jobs.filter(role_type=role)
-
-        # One entry per job: the best-scoring copy, plus the other cities it's listed in
-        groups = {}
-        for job in jobs.order_by("-fit_score", "-posted_at"):
-            key = duplicate_key(job.company, job.title)
-            if key in handled or key in excluded_keys or any(name in job.company.lower() for name in skip_companies):
-                continue
-            if key in groups:
-                group = groups[key]
-                if job.location != group["job"].location and job.location not in group["others"]:
-                    group["others"].append(job.location)
-            else:
-                groups[key] = {"job": job, "others": []}
-
-        self.stdout.write(f"{everything.count()} saved, {sum(excluded.values())} excluded, "
-                          f"{len(handled)} already handled, {len(groups)} new jobs scored {min_score}+ "
-                          f"in the last {days} days\n")
-        for reason, n in excluded.most_common():
+        self.stdout.write(f"{summary['saved']} saved, {summary['excluded']} excluded, "
+                          f"{summary['handled']} already handled, {summary['matches']} new jobs scored "
+                          f"{min_score}+ in the last {days} days\n")
+        for reason, n in summary["excluded_by_reason"]:
             self.stdout.write(f"  excluded {n:>4}  {reason}")
         self.stdout.write("")
 
-        for group in list(groups.values())[:limit]:
+        for group in groups[:limit]:
             job = group["job"]
             tags = [f"posted {(now - job.posted_at).days}d ago", job.publisher or job.source]
             if job.is_entry_level:

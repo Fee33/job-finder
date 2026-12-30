@@ -186,3 +186,126 @@ class JSearchTests(SimpleTestCase):
 
     def test_entry_level_hint(self):
         self.assertTrue(classify("Data Analyst", "SQL. On-site.", entry_level_hint=True)["is_entry_level"])
+
+
+# --- Web pages and analytics (these use the database) ---
+from datetime import timedelta  # noqa: E402
+
+from django.test import TestCase  # noqa: E402
+from django.urls import reverse  # noqa: E402
+from django.utils import timezone  # noqa: E402
+
+from jobs import analytics  # noqa: E402
+from jobs.models import JobPosting  # noqa: E402
+
+
+def make_job(i, title="Junior Python Developer", company="Acme", location="Richmond, VA",
+             description="Entry level. Python and SQL. Hybrid.", source="jsearch", days_ago=1, **extra):
+    fields = classify(title, description, location)
+    fields.update(extra)
+    return JobPosting.objects.create(
+        source=source, external_id=str(i), title=title, company=company, location=location,
+        description=description, url=f"https://example.com/{i}",
+        posted_at=timezone.now() - timedelta(days=days_ago), **fields)
+
+
+class JobListViewTests(TestCase):
+    def test_shows_a_match_once_with_its_other_city(self):
+        make_job(1)
+        make_job(2, location="Arlington, VA")
+        html = self.client.get(reverse("job_list")).content.decode()
+        self.assertEqual(html.count("Junior Python Developer"), 1)
+        self.assertTrue("(also Arlington, VA)" in html or "(also Richmond, VA)" in html)
+
+    def test_hides_senior_and_old_postings(self):
+        make_job(1, title="Senior Python Developer")
+        make_job(2, title="Junior Data Analyst", days_ago=40)
+        html = self.client.get(reverse("job_list")).content.decode()
+        self.assertNotIn("Senior Python Developer", html)
+        self.assertNotIn("Junior Data Analyst", html)
+
+    def test_role_filter(self):
+        make_job(1)
+        make_job(2, title="Junior Data Analyst", company="Beta")
+        html = self.client.get(reverse("job_list"), {"role": "data_analyst"}).content.decode()
+        self.assertIn("Junior Data Analyst", html)
+        self.assertNotIn("Junior Python Developer", html)
+
+    def test_bad_filter_values_fall_back_to_defaults(self):
+        self.assertEqual(self.client.get(reverse("job_list"), {"min_score": "abc", "days": ""}).status_code, 200)
+
+    def test_mark_applied_hides_job_and_its_copies(self):
+        job = make_job(1)
+        copy = make_job(2, location="Arlington, VA")
+        response = self.client.post(reverse("mark_job", args=[job.pk]), {"status": "applied", "query": "days=14"})
+        self.assertRedirects(response, "/?days=14", fetch_redirect_response=False)
+        copy.refresh_from_db()
+        self.assertEqual(copy.status, "applied")
+        self.assertNotIn("Junior Python Developer", self.client.get(reverse("job_list")).content.decode())
+
+    def test_mark_rejects_get_and_unknown_status(self):
+        job = make_job(1)
+        self.assertEqual(self.client.get(reverse("mark_job", args=[job.pk])).status_code, 405)
+        self.client.post(reverse("mark_job", args=[job.pk]), {"status": "deleted"})
+        job.refresh_from_db()
+        self.assertEqual(job.status, "new")
+
+    def test_export_csv(self):
+        make_job(1)
+        response = self.client.get(reverse("export_csv"))
+        self.assertEqual(response["Content-Type"], "text/csv")
+        lines = response.content.decode().strip().splitlines()
+        self.assertTrue(lines[0].startswith("id,fit_score,title"))
+        self.assertIn("Junior Python Developer", lines[1])
+
+
+class InsightsTests(TestCase):
+    def test_page_works_with_no_data(self):
+        self.assertEqual(self.client.get(reverse("insights")).status_code, 200)
+
+    def test_page_works_with_data(self):
+        make_job(1)
+        make_job(2, title="Senior Data Engineer", location="Reston, VA")
+        response = self.client.get(reverse("insights"))
+        self.assertContains(response, "Market insights")
+        self.assertContains(response, "chart-data")
+
+    def test_area_of(self):
+        self.assertEqual(analytics.area_of("Glen Allen, VA"), "Richmond area")
+        self.assertEqual(analytics.area_of("Crystal, Arlington County"), "DC area")
+        self.assertEqual(analytics.area_of("Remote"), "Other")
+
+    def test_exclusion_reasons_groups_years(self):
+        make_job(1, description="Requires 5+ years of experience. On-site.")
+        make_job(2, description="Requires 8+ years of experience. On-site.", company="B")
+        self.assertEqual(analytics.exclusion_reasons(), [{"label": "needs 3+ years", "count": 2}])
+
+    def test_clearance_by_area(self):
+        make_job(1, location="Arlington, VA", description="Must hold an active Secret clearance.")
+        make_job(2, location="Arlington, VA", company="B")
+        make_job(3, location="Richmond, VA", company="C")
+        rows = {r["area"]: r for r in analytics.clearance_by_area()}
+        self.assertEqual(rows["DC area"]["pct"], 50.0)
+        self.assertEqual(rows["Richmond area"]["pct"], 0.0)
+
+    def test_skill_demand_marks_skills_i_have(self):
+        make_job(1, description="Python, SQL and AWS. Hybrid.", source="adzuna")
+        rows = {r["label"]: r for r in analytics.skill_demand()["rows"]}
+        self.assertTrue(rows["Python"]["have"])
+        self.assertFalse(rows["AWS"]["have"])
+        self.assertEqual(rows["Python"]["pct"], 100.0)
+
+    def test_salary_by_role_needs_enough_postings(self):
+        for i in range(5):
+            make_job(i, company=f"C{i}", salary_min=60000 + i * 10000, salary_max=80000 + i * 10000)
+        rows = analytics.salary_by_role()
+        self.assertEqual(rows[0]["n"], 5)
+        self.assertEqual(rows[0]["median"], 90000)
+        make_job(9, title="Junior Data Analyst", company="Z", salary_min=70000)
+        self.assertEqual(len(analytics.salary_by_role()), 1)
+
+    def test_source_yield(self):
+        make_job(1, source="adzuna")
+        make_job(2, source="adzuna", title="Senior Engineer", company="B")
+        row = analytics.source_yield()[0]
+        self.assertEqual((row["source"], row["total"], row["passed"], row["pct"]), ("Adzuna", 2, 1, 50.0))
