@@ -76,9 +76,29 @@ $ python manage.py top_jobs
 - **PostgreSQL** and raw SQL analysis queries
 - **Chart.js** for the insights charts
 - **REST APIs:** [Adzuna](https://developer.adzuna.com/) and [JSearch](https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch) (Google for Jobs)
-- **Testing:** Django's test runner, run automatically on every push with GitHub Actions
+- **Docker** and Docker Compose
+- **Testing:** Django's test runner. On every push, GitHub Actions runs the tests against PostgreSQL, then builds the Docker image, starts both containers and checks the app responds
 
-## Setup
+## Run with Docker
+
+The quickest way to run it. Requires [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+git clone https://github.com/Fee33/job-finder.git
+cd job-finder
+cp .env.example .env        # add your API keys
+docker compose up --build
+```
+
+Then open http://localhost:8000. Compose starts the app and its own PostgreSQL database, applies migrations, and keeps saved jobs in a volume between restarts. Run commands inside the app container with `docker compose exec`:
+
+```bash
+docker compose exec web python manage.py fetch_adzuna
+docker compose exec web python manage.py top_jobs
+docker compose exec web python manage.py test jobs
+```
+
+## Local setup (without Docker)
 
 Requires Python 3.12+ and PostgreSQL.
 
@@ -116,7 +136,3 @@ python manage.py test jobs
 ```
 
 The tests cover experience-year parsing, clearance detection, role classification, scoring, duplicate detection, JSearch response parsing, the dashboard pages and buttons, CSV export and every insights aggregation.
-
-## Planned
-
-- Docker setup for one-command startup

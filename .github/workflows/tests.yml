@@ -41,3 +41,22 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py migrate
       - run: python manage.py test jobs
+
+  docker:
+    # Builds the image and starts both containers, then checks the app answers
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build -d
+      - name: Wait for the app
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/ > /dev/null; then echo "app is up"; exit 0; fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+      - run: curl -fsS http://localhost:8000/insights/ > /dev/null
+      - run: docker compose exec -T web python manage.py test jobs
+      - if: always()
+        run: docker compose down -v
