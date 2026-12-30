@@ -110,7 +110,7 @@ def is_preferred_location(location):
     return any(place in loc for place in profile.PREFERRED_LOCATIONS)
 
 
-def classify(title, description="", location=""):
+def classify(title, description="", location="", min_years_hint=None, entry_level_hint=False):
     text = f"{title}\n{description}"
     title_clean = title.strip()
 
@@ -122,8 +122,10 @@ def classify(title, description="", location=""):
 
     is_senior = bool(SENIOR.search(title) or HIGH_LEVEL.search(title_clean))
     level_two = bool(LEVEL_TWO.search(title_clean)) and not is_senior
-    is_entry_level = bool(ENTRY_LEVEL.search(text) or LEVEL_ONE.search(title_clean))
+    is_entry_level = bool(ENTRY_LEVEL.search(text) or LEVEL_ONE.search(title_clean) or entry_level_hint)
     min_years = min_years_required(description)
+    if min_years is None:
+        min_years = min_years_hint
     clearance = clearance_status(text)
     if re.search(r"\bcleared\b", title, re.I):  # "Cleared Java Developer" = must already hold one
         clearance = "active"
@@ -146,6 +148,8 @@ def classify(title, description="", location=""):
         reason = f"{role_type} role"
     elif is_remote_only and not profile.ALLOW_REMOTE_ONLY:
         reason = "remote only"
+    elif role_type == "other" and not skills:
+        reason = "not a tech role"
 
     # Soft score, 0-100. Only meaningful for jobs that weren't excluded.
     # Entry-level signals count most: a posting that lists all my skills but no level

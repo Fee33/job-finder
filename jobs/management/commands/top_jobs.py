@@ -27,6 +27,10 @@ class Command(BaseCommand):
         # Jobs I've already applied to, skipped or found closed, in any city
         handled = {duplicate_key(c, t) for c, t in
                    everything.exclude(status="new").values_list("company", "title")}
+        # If any copy of a job was excluded (e.g. JSearch's full text says "5+ years"),
+        # trust that over a shorter copy that missed it
+        excluded_keys = {duplicate_key(c, t) for c, t in
+                         everything.exclude(exclude_reason="").values_list("company", "title")}
         skip_companies = [name.lower() for name in profile.SKIP_COMPANIES]
 
         jobs = everything.filter(status="new", exclude_reason="", fit_score__gte=min_score,
@@ -38,7 +42,7 @@ class Command(BaseCommand):
         groups = {}
         for job in jobs.order_by("-fit_score", "-posted_at"):
             key = duplicate_key(job.company, job.title)
-            if key in handled or any(name in job.company.lower() for name in skip_companies):
+            if key in handled or key in excluded_keys or any(name in job.company.lower() for name in skip_companies):
                 continue
             if key in groups:
                 group = groups[key]
@@ -56,7 +60,7 @@ class Command(BaseCommand):
 
         for group in list(groups.values())[:limit]:
             job = group["job"]
-            tags = [f"posted {(now - job.posted_at).days}d ago"]
+            tags = [f"posted {(now - job.posted_at).days}d ago", job.publisher or job.source]
             if job.is_entry_level:
                 tags.append("entry-level")
             if job.clearance_obtainable:

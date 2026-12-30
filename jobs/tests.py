@@ -135,3 +135,54 @@ class DuplicateKeyTests(SimpleTestCase):
         from jobs.dedupe import duplicate_key
         self.assertNotEqual(duplicate_key("TSC", "Software Engineer I"),
                             duplicate_key("TSC", "Junior Software Engineer (UAS)"))
+
+
+SAMPLE_JSEARCH = {
+    "job_id": "abc123==",
+    "employer_name": "Brillient Corporation",
+    "job_title": "Software Engineer/AI Developer",
+    "job_description": "Entry level. Python, REST APIs and Git. Hybrid in Reston.",
+    "job_apply_link": "https://example.com/apply",
+    "job_publisher": "LinkedIn",
+    "job_is_remote": False,
+    "job_city": "Reston",
+    "job_state": "VA",
+    "job_posted_at_timestamp": 1765900000,
+    "job_min_salary": 90000.0,
+    "job_max_salary": 120000.0,
+    "job_salary_period": "YEAR",
+    "job_required_experience": {"no_experience_required": False, "required_experience_in_months": 36},
+}
+
+
+class JSearchTests(SimpleTestCase):
+    def test_parse_result(self):
+        from jobs.jsearch import parse_result
+        fields = parse_result(SAMPLE_JSEARCH)
+        self.assertEqual(fields["location"], "Reston, VA")
+        self.assertEqual(fields["publisher"], "LinkedIn")
+        self.assertEqual(fields["salary_min"], 90000)
+        self.assertEqual(fields["hint_min_years"], 3)
+        self.assertIsNotNone(fields["posted_at"])
+
+    def test_hourly_pay_is_not_stored_as_salary(self):
+        from jobs.jsearch import parse_result
+        fields = parse_result({**SAMPLE_JSEARCH, "job_salary_period": "HOUR", "job_min_salary": 30.0})
+        self.assertIsNone(fields["salary_min"])
+
+    def test_missing_experience_block(self):
+        from jobs.jsearch import parse_result
+        fields = parse_result({**SAMPLE_JSEARCH, "job_required_experience": None, "job_is_remote": True})
+        self.assertIsNone(fields["hint_min_years"])
+        self.assertEqual(fields["location"], "Remote")
+
+    def test_years_hint_used_when_text_has_none(self):
+        result = classify("Data Analyst", "SQL and Tableau. On-site.", "Richmond, VA", min_years_hint=4)
+        self.assertEqual(result["exclude_reason"], "needs 4+ yrs")
+
+    def test_text_wins_over_hint(self):
+        result = classify("Data Analyst", "1 year of experience with SQL. On-site.", "Richmond, VA", min_years_hint=4)
+        self.assertEqual(result["min_years"], 1)
+
+    def test_entry_level_hint(self):
+        self.assertTrue(classify("Data Analyst", "SQL. On-site.", entry_level_hint=True)["is_entry_level"])

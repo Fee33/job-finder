@@ -9,12 +9,13 @@ class JobPosting(models.Model):
     ]
 
     source = models.CharField(max_length=20)
-    external_id = models.CharField(max_length=100)
+    external_id = models.CharField(max_length=1000)
     title = models.CharField(max_length=255)
     company = models.CharField(max_length=255, blank=True)
     location = models.CharField(max_length=255, blank=True)
     description = models.TextField(blank=True)
     url = models.URLField(max_length=1000)
+    publisher = models.CharField(max_length=255, blank=True)  # where JSearch found it, e.g. LinkedIn
     salary_min = models.IntegerField(null=True, blank=True)
     salary_max = models.IntegerField(null=True, blank=True)
     posted_at = models.DateTimeField(null=True, blank=True)
@@ -30,6 +31,9 @@ class JobPosting(models.Model):
     skills_missing = models.JSONField(default=list, blank=True)
     exclude_reason = models.CharField(max_length=50, blank=True, db_index=True)
     fit_score = models.IntegerField(default=0, db_index=True)
+    # JSearch's own reading of the experience requirement, kept so reclassify can reuse it
+    hint_min_years = models.IntegerField(null=True, blank=True)
+    hint_entry_level = models.BooleanField(default=False)
     # Set by me, never by the classifier: anything but "new" is hidden from top_jobs
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="new", db_index=True)
     status_changed_at = models.DateTimeField(null=True, blank=True)

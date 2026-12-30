@@ -24,3 +24,21 @@ ADZUNA_DEFAULTS = {
     # ~25 miles around each city, so far-off "Virginia" matches drop out
     "distance": 40,
 }
+# JSearch (Google for Jobs) costs 1 request per page of 10 results, and the free plan
+# allows 200 a month. 8 searches x 2 cities = 16 requests a run, about 12 runs a month.
+JSEARCH_QUERIES = [
+    "junior software engineer", "software developer", "associate software engineer",
+    "junior python developer", "junior java developer", "data analyst",
+    "business analyst", "entry level developer",
+]
+JSEARCH_LOCATIONS = ["Richmond, VA", "Washington, DC"]
+JSEARCH_DEFAULTS = {
+    "date_posted": "week",
+    # JSearch's own filter: only jobs that need under 3 years or no experience
+    "job_requirements": "under_3_years_experience,no_experience",
+    "employment_types": "FULLTIME",
+    "country": "us",
+    "radius": 40,  # km around the city
+    "num_pages": 1,
+    "exclude_job_publishers": "ClearanceJobs",
+}
